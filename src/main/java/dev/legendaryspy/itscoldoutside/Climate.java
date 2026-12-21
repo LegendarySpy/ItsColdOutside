@@ -13,7 +13,8 @@ public final class Climate {
       TagKey.create(Registries.BIOME, Identifier.parse("itscoldoutside:dusting"));
 
   static boolean hot(Holder<Biome> b) {
-    return b.is(DUST) || b.is(Biomes.DESERT) || b.is(BiomeTags.IS_JUNGLE);
+    // Jungles winter like everywhere else: a green jungle in a white world looks out of place.
+    return b.is(DUST) || b.is(Biomes.DESERT);
   }
 
   public static boolean hot(Level level, BlockPos pos) {
