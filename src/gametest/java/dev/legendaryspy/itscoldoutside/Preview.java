@@ -5,13 +5,18 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.CloudStatus;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.CandleBlock;
 import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 /**
  * Scripted checks with screenshots. With COLD_SETUP set it only creates the survival world
@@ -27,6 +32,16 @@ public class Preview implements FabricClientGameTest {
     }
     if (System.getenv("COLD_PERF") != null) {
       perf(c);
+      return;
+    }
+    if (System.getenv("COLD_SKY") != null) {
+      try (var world = c.worldBuilder().create()) {
+        world.getConnection().waitForChunksDownload();
+        world.getServer().runCommand("fill -40 119 40 60 119 110 grass_block");
+        bare(c, world.getServer());
+        sky(c, world.getServer());
+      }
+      if (!failures.isEmpty()) throw new AssertionError(String.join(", ", failures));
       return;
     }
     try (var world = c.worldBuilder().create()) {
@@ -249,6 +264,8 @@ public class Preview implements FabricClientGameTest {
       plants(c, s);
       ground(c, s);
       bamboo(c, s);
+      bare(c, s);
+      sky(c, s);
 
       s.runCommand("time set midnight");
       c.waitTicks(10);
@@ -400,6 +417,98 @@ public class Preview implements FabricClientGameTest {
       c.waitTicks(200);
       System.out.println("COLD perf 200 client ticks " + (System.nanoTime() - start) / 1_000_000 + " ms");
       c.takeScreenshot("perf-blizzard");
+    }
+  }
+
+  /** Ground still marked snowy after its snow is gone looks like the snowy ground beside it. */
+  private void bare(ClientGameTestContext c, TestServerContext s) {
+    s.runCommand("gamemode spectator @a");
+    s.runCommand("time set noon");
+    s.runCommand("weather clear");
+    // Set without block updates, or the ground would notice it has no snow on top.
+    s.computeOnServer(
+        server -> {
+          String[] kinds = {"grass_block", "podzol", "mycelium"};
+          for (int i = 0; i < 6; i++)
+            for (int z = 100; z < 102; z++)
+              server
+                  .overworld()
+                  .setBlock(
+                      new BlockPos(-30 + i, 119, z),
+                      BuiltInRegistries.BLOCK
+                          .getValue(Identifier.withDefaultNamespace(kinds[i / 2]))
+                          .defaultBlockState()
+                          .setValue(BlockStateProperties.SNOWY, true),
+                      Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+          return true;
+        });
+    c.runOnClient(mc -> mc.gui.hud.toggle());
+    s.runCommand("tp @a -27 123 97 0 45");
+    c.waitTicks(20);
+    c.takeScreenshot("bare-snowy-ground");
+    c.runOnClient(mc -> mc.gui.hud.toggle());
+  }
+
+  /** In a full blizzard the sky is as white as the fog, day and night, whatever draws it. */
+  private void sky(ClientGameTestContext c, TestServerContext s) {
+    s.runCommand("gamemode spectator @a");
+    c.runOnClient(mc -> mc.gui.hud.toggle());
+    // Clear away what earlier checks built near the camera.
+    s.runCommand("fill -16 120 58 16 137 99 air");
+    // A tower past the edge of the fog, which shows as an outline if the sky doesn't match.
+    s.runCommand("fill -5 120 100 5 150 104 stone");
+    s.runCommand("tp @a 0.5 122 60 0 -20");
+    c.runOnClient(mc -> mc.options.cloudStatus().set(CloudStatus.FANCY));
+    s.runCommand("weather thunder");
+    for (boolean improved : new boolean[] {false, true})
+      for (var time : new String[] {"noon", "midnight"}) {
+        c.runOnClient(mc -> mc.options.improvedTransparency().set(improved));
+        s.runCommand("time set " + time);
+        settle(c, 1);
+        var name = "storm-sky-" + time + (improved ? "-improved" : "");
+        float off = uneven(c.takeScreenshot(name));
+        System.out.println("COLD " + name + " unlike fog=" + off + (off < .1f ? "" : " FAIL"));
+        if (off >= .1f) failures.add(name);
+      }
+    c.runOnClient(mc -> mc.options.improvedTransparency().set(false));
+    c.waitTicks(20);
+    c.runOnClient(mc -> Flurries.mist = .5f);
+    c.waitTicks(2);
+    c.takeScreenshot("storm-sky-closing-in");
+    s.runCommand("weather clear");
+    s.runCommand("time set noon");
+    settle(c, 0);
+    c.takeScreenshot("sky-clear");
+    c.runOnClient(mc -> mc.options.cloudStatus().set(CloudStatus.OFF));
+    c.runOnClient(mc -> mc.gui.hud.toggle());
+  }
+
+  /** Skips the seconds a storm takes to close in or lift, then lets the rest catch up. */
+  private static void settle(ClientGameTestContext c, float mist) {
+    c.waitTicks(20);
+    c.runOnClient(mc -> Flurries.mist = mist);
+    c.waitTicks(30);
+  }
+
+  /** The share of a picture that differs clearly from its most common color. */
+  private static float uneven(java.nio.file.Path file) {
+    try {
+      var image = javax.imageio.ImageIO.read(file.toFile());
+      var counts = new java.util.HashMap<Integer, Integer>();
+      int w = image.getWidth(), h = image.getHeight();
+      for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) counts.merge(image.getRGB(x, y) & 0xf8f8f8, 1, Integer::sum);
+      int fog = java.util.Collections.max(counts.entrySet(), java.util.Map.Entry.comparingByValue()).getKey();
+      int off = 0;
+      for (var e : counts.entrySet()) {
+        int p = e.getKey();
+        int d = Math.abs((p >> 16 & 255) - (fog >> 16 & 255)) + Math.abs((p >> 8 & 255) - (fog >> 8 & 255))
+            + Math.abs((p & 255) - (fog & 255));
+        if (d > 40) off += e.getValue();
+      }
+      return off / (float) (w * h);
+    } catch (java.io.IOException e) {
+      throw new java.io.UncheckedIOException(e);
     }
   }
 

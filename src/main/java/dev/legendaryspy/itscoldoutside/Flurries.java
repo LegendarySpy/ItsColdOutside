@@ -27,6 +27,11 @@ public final class Flurries implements ClientModInitializer {
     return weather != null && l != null && l.dimension() == Level.OVERWORLD;
   }
 
+  /** How far storm fog has closed in, 0 to 1. */
+  public static float whiteout() {
+    return active() ? Math.min(1, mist / .99f) : 0;
+  }
+
   public void onInitializeClient() {
     Snowscape.register();
     // A torch burning out or relighting changes its light and its look on this client too.

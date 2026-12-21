@@ -23,7 +23,9 @@
     "Headwind",
     "SpriteSourceTypes",
     "Unlit",
-    "BlockAtlas"
+    "BlockAtlas",
+    "StormSky",
+    "StormClouds"
   ],
   "injectors": {
     "defaultRequire": 1

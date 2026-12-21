@@ -24,7 +24,7 @@ abstract class Mist {
       CallbackInfoReturnable<FogData> cir) {
     if (!Flurries.active() || camera.getFogType() != FogType.NONE) return;
     float cover = Flurries.terrainShelter(delta.getRealtimeDeltaTicks());
-    float m = Math.min(1, Flurries.mist / .99f);
+    float m = Flurries.whiteout();
     if (m < .001f) return;
     var fog = cir.getReturnValue();
     float far = fog.renderDistanceEnd + 16;
@@ -50,5 +50,6 @@ abstract class Mist {
     fog.color.x += (.16f + .54f * day - fog.color.x) * m;
     fog.color.y += (.25f + .56f * day - fog.color.y) * m;
     fog.color.z += (.38f + .53f * day - fog.color.z) * m;
+    Veil.fog.set(fog.color);
   }
 }
