@@ -8,6 +8,7 @@
     "LegendarySpy"
   ],
   "license": "MIT",
+  "icon": "assets/itscoldoutside/icon.png",
   "environment": "*",
   "entrypoints": {
     "main": [

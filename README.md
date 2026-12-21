@@ -1,3 +1,5 @@
+<img src="src/main/resources/assets/itscoldoutside/icon.png" width="128" align="right" alt="">
+
 # It's Cold Outside
 
 The whole Overworld is in winter. There's snow on the ground and the trees, rain falls as snow, and thunderstorms are blizzards you need to find shelter from.
