@@ -22,7 +22,8 @@
     "Mist",
     "Headwind",
     "SpriteSourceTypes",
-    "Unlit"
+    "Unlit",
+    "BlockAtlas"
   ],
   "injectors": {
     "defaultRequire": 1

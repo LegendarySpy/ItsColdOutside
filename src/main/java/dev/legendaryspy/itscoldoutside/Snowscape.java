@@ -1,5 +1,6 @@
 package dev.legendaryspy.itscoldoutside;
 
+import dev.legendaryspy.itscoldoutside.mixin.BlockAtlas;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
@@ -10,7 +11,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.color.block.*;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
-import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.client.resources.model.ModelBaker;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.*;
@@ -113,12 +113,15 @@ public final class Snowscape {
     return null;
   }
 
-  /** A generated sprite, or null if the atlas didn't get it (an animated leaf, say). */
+  /**
+   * A generated sprite, or null if the atlas didn't get it (an animated leaf, say). Checked first
+   * because the baker logs every texture it can't find.
+   */
   private static Material.Baked material(ModelBaker baker, Identifier id) {
-    var baked = baker.materials().get(new Material(id), () -> "itscoldoutside:frost");
-    return baked.sprite().contents().name().equals(MissingTextureAtlasSprite.getLocation())
+    var materials = baker.materials();
+    return ((BlockAtlas) materials).itscoldoutside$blockAtlas().getSprite(id) == null
         ? null
-        : baked;
+        : materials.get(new Material(id), () -> "itscoldoutside:frost");
   }
 
   public static LevelChunk chunk(BlockPos pos) {
