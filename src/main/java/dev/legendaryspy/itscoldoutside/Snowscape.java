@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.*;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.TorchBlock;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -104,8 +105,10 @@ public final class Snowscape {
     if (block instanceof LeavesBlock) return Look.LEAVES;
     var color = block.defaultMapColor();
     boolean tinted = !colors.getTintSources(state).isEmpty();
+    // Untinted plants count too when they're plant-colored and not a full block: bamboo, cactus.
     if (block instanceof VegetationBlock
-        || (color == MapColor.PLANT || color == MapColor.GRASS) && tinted) return Look.PLANT;
+        || (color == MapColor.PLANT || color == MapColor.GRASS) && tinted
+        || color == MapColor.PLANT && !state.isSolidRender()) return Look.PLANT;
     if (color == MapColor.DIRT && state.isSolidRender()) return Look.SOIL;
     return null;
   }
@@ -180,7 +183,7 @@ public final class Snowscape {
     var chunk = chunk(pos);
     if (chunk == null || !chunk.hasPrimedHeightmap(GROUND)) return 1;
     int x = pos.getX(), z = pos.getZ();
-    float snow = chunk.getHeight(GROUND, x, z) > pos.getY() ? eaves(chunk, pos) : 1;
+    float snow = roof(chunk, x, z) > pos.getY() ? eaves(chunk, pos) : 1;
     if (snow <= 0) return 0;
     snow *= 1 - Addons.warmth(Minecraft.getInstance().level, pos);
     if (snow <= 0) return 0;
@@ -197,12 +200,26 @@ public final class Snowscape {
   }
 
   /**
+   * The highest block in a column that shelters what's below it. Stalks, posts and bars block
+   * movement but don't cover anything, so bamboo, fences and the like are passed through.
+   */
+  private static int roof(LevelChunk chunk, int x, int z) {
+    int y = chunk.getHeight(GROUND, x, z), floor = chunk.getMinY();
+    var at = new BlockPos.MutableBlockPos(x, y, z);
+    for (int i = 0; i < 32 && y > floor; i++, y--) {
+      var state = chunk.getBlockState(at.setY(y));
+      if (!state.isAir() && Block.isFaceFull(state.getCollisionShape(chunk, at), Direction.UP)) return y;
+    }
+    return y;
+  }
+
+  /**
    * Frost under a roof, from .37 beside open sky down to nothing three blocks in. Anything buried
    * more than a few blocks under its own column (caves, the inside of hills) is skipped at once,
    * since that is most of the dirt and plants a chunk rebuild ever asks about.
    */
   private static float eaves(LevelChunk own, BlockPos pos) {
-    if (own.getHeight(GROUND, pos.getX(), pos.getZ()) - pos.getY() > 6) return 0;
+    if (roof(own, pos.getX(), pos.getZ()) - pos.getY() > 6) return 0;
     var level = Minecraft.getInstance().level;
     for (int d = 1; d <= 3; d++)
       for (int dx = -d; dx <= d; dx++)
@@ -213,7 +230,7 @@ public final class Snowscape {
               x >> 4 == own.getPos().x() && z >> 4 == own.getPos().z()
                   ? own
                   : level.getChunkSource().getChunk(x >> 4, z >> 4, ChunkStatus.FULL, false);
-          if (chunk != null && chunk.getHeight(GROUND, x, z) <= pos.getY()) return .5f - .13f * d;
+          if (chunk != null && roof(chunk, x, z) <= pos.getY()) return .5f - .13f * d;
         }
     return 0;
   }
