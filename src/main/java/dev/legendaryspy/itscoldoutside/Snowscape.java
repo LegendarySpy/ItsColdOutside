@@ -52,6 +52,7 @@ public final class Snowscape {
   private static final Material SNOW = new Material(Identifier.withDefaultNamespace("block/snow"));
   private static final SimplexNoise patches = new SimplexNoise(new LegacyRandomSource(2412));
   private static final Map<BlockState, BlockStateModel> snowyModels = new ConcurrentHashMap<>();
+  private static final Map<Block, Ground> grounds = new ConcurrentHashMap<>();
 
   /** Vanilla looks, for measuring what the winter looks cost. */
   static final boolean PLAIN = Boolean.getBoolean("itscoldoutside.plainLooks");
@@ -75,16 +76,19 @@ public final class Snowscape {
                       }
                       if (state.getValue(SNOWY)) {
                         snowyModels.put(state, model);
-                        return model;
+                        return new Bare(model);
                       }
                       var baker = ctx.baker();
                       var covered = Frost.covered(model, id -> material(baker, id));
-                      return new Ground(
-                          model,
-                          covered != null
-                              ? covered
-                              : baker.materials().get(SNOW, () -> "itscoldoutside:snowy_ground"),
-                          covered != null);
+                      var ground =
+                          new Ground(
+                              model,
+                              covered != null
+                                  ? covered
+                                  : baker.materials().get(SNOW, () -> "itscoldoutside:snowy_ground"),
+                              covered != null);
+                      grounds.put(state.getBlock(), ground);
+                      return ground;
                     }));
   }
 
@@ -355,6 +359,18 @@ public final class Snowscape {
         super.emitQuads(emitter, level, pos, state, random, cull);
         return;
       }
+      cover(snowy, emitter, level, pos, state.setValue(SNOWY, true), random, cull);
+    }
+
+    /** Draws the snowy variant with this ground's cover of snow on top. */
+    void cover(
+        BlockStateModel snowy,
+        QuadEmitter emitter,
+        BlockAndTintGetter level,
+        BlockPos pos,
+        BlockState state,
+        RandomSource random,
+        Predicate<Direction> cull) {
       int turn = covered ? (int) (Mth.getSeed(pos) >>> 8 & 3) : 0;
       int color = covered ? -1 : DUSTING;
       emitter.pushTransform(
@@ -366,7 +382,7 @@ public final class Snowscape {
             }
             return true;
           });
-      snowy.emitQuads(emitter, level, pos, state.setValue(SNOWY, true), random, cull);
+      snowy.emitQuads(emitter, level, pos, state, random, cull);
       emitter.popTransform();
     }
 
@@ -374,6 +390,35 @@ public final class Snowscape {
     public Material.Baked particleMaterial(
         BlockAndTintGetter level, BlockPos pos, BlockState state) {
       return snowy(level, pos, state) != null ? snow : super.particleMaterial(level, pos, state);
+    }
+  }
+
+  /**
+   * Ground marked snowy. Its top is normally hidden by the snow on it, so vanilla leaves it the grey
+   * of untinted grass; where that snow is missing, it gets the same cover as snowy ground around it.
+   */
+  private static final class Bare extends WrapperBlockStateModel {
+    Bare(BlockStateModel model) {
+      super(model);
+    }
+
+    @Override
+    public void emitQuads(
+        QuadEmitter emitter,
+        BlockAndTintGetter level,
+        BlockPos pos,
+        BlockState state,
+        RandomSource random,
+        Predicate<Direction> cull) {
+      var ground = grounds.get(state.getBlock());
+      if (ground == null || !overworld()) super.emitQuads(emitter, level, pos, state, random, cull);
+      else ground.cover(wrapped, emitter, level, pos, state, random, cull);
+    }
+
+    @Override
+    public Object createGeometryKey(
+        BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource random) {
+      return null; // The cover is turned by position.
     }
   }
 }
