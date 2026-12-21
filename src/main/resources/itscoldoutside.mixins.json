@@ -1,0 +1,30 @@
+{
+  "required": true,
+  "package": "dev.legendaryspy.itscoldoutside.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "Food",
+    "Weather",
+    "Crop",
+    "Changes",
+    "WeatherCommands",
+    "Precipitation",
+    "Snuffed",
+    "Dark",
+    "LightSource"
+  ],
+  "client": [
+    "Snowfall",
+    "Flakes",
+    "PlantColors",
+    "SurfaceChanges",
+    "Frost",
+    "Mist",
+    "Headwind",
+    "SpriteSourceTypes",
+    "Unlit"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

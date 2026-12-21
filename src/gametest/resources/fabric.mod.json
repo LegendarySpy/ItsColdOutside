@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "itscoldoutside-test",
+  "version": "1",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": ["dev.legendaryspy.itscoldoutside.Preview"]
+  },
+  "depends": { "itscoldoutside": "*" }
+}

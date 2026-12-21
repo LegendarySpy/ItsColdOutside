@@ -1,0 +1,48 @@
+{
+  "warning": {
+    "subtitle": "subtitles.itscoldoutside.warning",
+    "sounds": [
+      "itscoldoutside:warning"
+    ]
+  },
+  "wind": {
+    "sounds": [
+      "itscoldoutside:wind"
+    ]
+  },
+  "sweep0": {
+    "sounds": [
+      "itscoldoutside:sweep0"
+    ]
+  },
+  "sweep1": {
+    "sounds": [
+      "itscoldoutside:sweep1"
+    ]
+  },
+  "sweep2": {
+    "sounds": [
+      "itscoldoutside:sweep2"
+    ]
+  },
+  "whistle0": {
+    "sounds": [
+      "itscoldoutside:whistle0"
+    ]
+  },
+  "whistle1": {
+    "sounds": [
+      "itscoldoutside:whistle1"
+    ]
+  },
+  "whistle2": {
+    "sounds": [
+      "itscoldoutside:whistle2"
+    ]
+  },
+  "whistle3": {
+    "sounds": [
+      "itscoldoutside:whistle3"
+    ]
+  }
+}

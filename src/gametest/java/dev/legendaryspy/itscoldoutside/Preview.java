@@ -1,0 +1,384 @@
+package dev.legendaryspy.itscoldoutside;
+
+import java.util.ArrayList;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.block.CandleBlock;
+import net.minecraft.world.level.block.SnowLayerBlock;
+
+/**
+ * Scripted checks with screenshots. With COLD_SETUP set it only creates the survival world
+ * that ./play.sh opens.
+ */
+public class Preview implements FabricClientGameTest {
+  private final ArrayList<String> failures = new ArrayList<>();
+
+  public void runTest(ClientGameTestContext c) {
+    if (System.getenv("COLD_SETUP") != null) {
+      setup(c);
+      return;
+    }
+    if (System.getenv("COLD_PERF") != null) {
+      perf(c);
+      return;
+    }
+    try (var world = c.worldBuilder().create()) {
+      var s = world.getServer();
+      world.getConnection().waitForChunksDownload();
+      s.runCommand("gamemode creative @a");
+      s.runCommand("time set noon");
+      s.runCommand("weather clear");
+      s.runCommand("fill -40 119 40 60 119 110 grass_block");
+      s.runCommand("fill -14 136 68 -1 136 82 glass");
+      s.runCommand("setblock 20 120 75 glowstone");
+      s.runCommand("fill -3 120 58 3 120 62 snow");
+      s.runCommand("fill -3 120 64 3 120 66 snow_block");
+      s.runCommand("setblock 10 126 75 oak_leaves[persistent=false]");
+      s.runCommand("fillbiome 20 110 90 60 130 110 minecraft:desert");
+      s.runCommand("place feature minecraft:oak 6 120 66");
+      s.runCommand("place feature minecraft:spruce -8 120 62");
+      // Real snow on half the oak's crown; the other half shows white leaves without clumps.
+      s.runCommand("fill 3 121 62 6 132 70 snow replace air");
+      // A leaf wall, snowed on over its left half, with sugar cane beside it.
+      s.runCommand("fill -31 120 90 -25 122 90 oak_leaves[persistent=true]");
+      s.runCommand("setblock -31 123 90 snow[layers=8]");
+      s.runCommand("setblock -30 123 90 snow[layers=6]");
+      s.runCommand("setblock -29 123 90 snow[layers=4]");
+      s.runCommand("setblock -28 123 90 snow[layers=2]");
+      s.runCommand("setblock -31 120 87 poppy");
+      s.runCommand("setblock -30 120 87 red_mushroom");
+      s.runCommand("setblock -29 120 87 sweet_berry_bush[age=3]");
+      s.runCommand("setblock -28 120 87 fern");
+      s.runCommand("setblock -27 119 87 coarse_dirt");
+      s.runCommand("setblock -26 119 87 dirt");
+      // Leaves running out from under the glass roof, to show the edge blending.
+      s.runCommand("fill -11 135 75 -18 135 75 oak_leaves[persistent=true]");
+      s.runCommand("setblock -24 119 89 water");
+      s.runCommand("fill -24 120 88 -24 122 88 sugar_cane");
+      s.runCommand("tp @a 0.5 132 50 0 30");
+      world.getConnection().waitForChunksRender(20 * 120);
+      c.waitTicks(40);
+      c.takeScreenshot("ground");
+
+      expect(c, "open", 6, 75, true);
+      expect(c, "glass roof", -6, 75, false);
+      expect(c, "lamp light", 20, 76, false);
+      expect(c, "past the light", 20, 80, true);
+      expect(c, "natural canopy", 10, 75, true);
+      expect(c, "desert", 40, 100, false);
+      expect(c, "unloaded", 50000, 50000, true);
+
+      s.runCommand("fill -14 136 68 -1 136 82 air");
+      c.waitTicks(20);
+      expect(c, "roof removed", -6, 75, true);
+      c.takeScreenshot("roof-removed");
+      s.runCommand("fill -14 136 68 -1 136 82 glass");
+      c.waitTicks(20);
+      expect(c, "roof restored", -6, 75, false);
+
+      c.runOnClient(mc -> mc.player.connection.sendCommand("winter visuals"));
+      c.waitTicks(10);
+      boolean opened = c.computeOnClient(mc -> mc.gui.screen() instanceof Visuals);
+      System.out.println("COLD visuals screen=" + opened);
+      if (!opened) failures.add("visuals");
+      c.takeScreenshot("visuals");
+      c.runOnClient(mc -> mc.gui.setScreen(null));
+
+      s.runCommand("weather thunder");
+      s.runCommand("tp @a 4.5 121 60 0 -10");
+      c.waitTicks(60);
+      c.takeScreenshot("trees-storm");
+      s.runCommand("weather clear");
+      s.runCommand("gamemode spectator @a");
+      s.runCommand("tp @a 14.5 129 58.5 45 18");
+      c.waitTicks(20);
+      c.takeScreenshot("tree-caps");
+      s.runCommand("tp @a -27.5 122.8 83.5 0 24");
+      c.waitTicks(10);
+      c.takeScreenshot("leaf-close");
+      s.runCommand("fill -37 119 84 -36 119 86 coarse_dirt");
+      s.runCommand("fill -35 119 84 -34 119 86 dirt");
+      s.runCommand("tp @a -35 122.5 82 0 55");
+      c.waitTicks(10);
+      c.takeScreenshot("soil");
+      s.runCommand("tp @a -14.5 133.5 72 0 10");
+      c.waitTicks(10);
+      c.takeScreenshot("leaf-roof-edge");
+      s.runCommand("gamemode creative @a");
+      s.runCommand("fill 9 121 73 11 121 73 oak_leaves");
+      s.runCommand("fill 9 120 73 11 120 73 grass_block");
+      s.runCommand("tp @a 10.5 120 70.5 0 20");
+      c.waitTicks(10);
+      s.runCommand("fill 9 121 73 11 121 73 air destroy");
+      s.runCommand("fill 9 120 73 11 120 73 air destroy");
+      c.waitTicks(2);
+      c.takeScreenshot("leaf-particles");
+
+      s.runCommand("weather clear");
+      s.runCommand("tp @a 3.5 128 70.5 90 45");
+      c.waitTicks(30);
+      c.takeScreenshot("roof-edge");
+
+      // Shore ice: a 7x7 pond freezes two blocks in from its banks and leaves the middle open.
+      s.runCommand("fill 40 119 45 46 119 51 water");
+      s.runCommand("weather rain");
+      boolean[] ice =
+          s.computeOnServer(
+              server -> {
+                var l = server.overworld();
+                for (int i = 0; i < 400; i++)
+                  for (int x = 40; x <= 46; x++)
+                    for (int z = 45; z <= 51; z++) {
+                      Deposits.reset();
+                      Deposits.shoreIce(l, new BlockPos(x, 119, z));
+                    }
+                return new boolean[] {
+                  l.getBlockState(new BlockPos(40, 119, 48)).is(Blocks.ICE),
+                  l.getBlockState(new BlockPos(43, 119, 48)).is(Blocks.WATER)
+                };
+              });
+      System.out.println("COLD shore ice=" + ice[0] + " open middle=" + ice[1]
+          + (ice[0] && ice[1] ? "" : " FAIL"));
+      if (!ice[0] || !ice[1]) failures.add("shore ice");
+      // A long blizzard on snowy plains tops out at three layers, built evenly with its neighbors.
+      s.runCommand("fillbiome 26 110 46 34 130 54 minecraft:snowy_plains");
+      s.runCommand("weather thunder");
+      int depth =
+          s.computeOnServer(
+              server -> {
+                var l = server.overworld();
+                var spot = new BlockPos(30, 120, 50);
+                for (int i = 0; i < 400; i++)
+                  for (int dx = -2; dx <= 2; dx++)
+                    for (int dz = -2; dz <= 2; dz++) {
+                      Deposits.reset();
+                      Deposits.sample(l, spot.offset(dx, 0, dz));
+                    }
+                // A lone column can't outgrow bare ground around it.
+                var lone = new BlockPos(30, 120, 40);
+                for (int i = 0; i < 100; i++) {
+                  Deposits.reset();
+                  Deposits.sample(l, lone);
+                }
+                if (l.getBlockState(lone).getValueOrElse(SnowLayerBlock.LAYERS, 0) > 1) return -1;
+                int layers = 0;
+                for (int y = 120; y < 124; y++)
+                  layers += l.getBlockState(spot.atY(y)).getValueOrElse(SnowLayerBlock.LAYERS, 0);
+                return layers;
+              });
+      boolean deep = depth >= 2 && depth <= 3;
+      System.out.println("COLD blizzard depth=" + depth + (deep ? "" : " FAIL"));
+      if (!deep) failures.add("blizzard depth");
+      // Blizzard wind puts out exposed flames; leaves and a roof protect theirs.
+      s.runCommand("setblock 50 120 70 torch");
+      s.runCommand("setblock 50 120 74 campfire");
+      s.runCommand("setblock 52 120 72 candle[lit=true]");
+      s.runCommand("fill 53 120 69 55 121 71 oak_leaves[persistent=true]");
+      s.runCommand("setblock 54 120 70 torch");
+      s.runCommand("setblock 54 121 70 air");
+      s.runCommand("setblock 54 120 74 campfire");
+      s.runCommand("setblock 54 122 74 stone");
+      s.runCommand("tp @a 52 126 72");
+      String flames =
+          s.computeOnServer(
+              server -> {
+                var l = server.overworld();
+                // Wind from the west, so the leaves east of the open flames never shelter them.
+                var clock = Winter.clock(l);
+                l.setAttached(Winter.CLOCK, java.util.List.of(clock.get(0), clock.get(1), clock.get(2), 0));
+                for (int i = 0; i < 600; i++) Flames.tick(l);
+                var torch = new BlockPos(50, 120, 70);
+                return "" + !Embers.burnt(l, torch)
+                    + l.getBlockState(new BlockPos(50, 120, 74)).getValue(CampfireBlock.LIT)
+                    + l.getBlockState(new BlockPos(52, 120, 72)).getValue(CandleBlock.LIT)
+                    + l.getBlockState(new BlockPos(54, 120, 70)).is(Blocks.TORCH)
+                    + l.getBlockState(new BlockPos(54, 120, 74)).getValue(CampfireBlock.LIT);
+              });
+      boolean doused = flames.equals("falsefalsefalsetruetrue");
+      System.out.println("COLD flames open out, sheltered lit=" + doused + (doused ? "" : " FAIL " + flames));
+      if (!doused) failures.add("flames");
+      // A burnt-out torch stays a torch but goes dark, on the server and in the picture.
+      c.waitTicks(20);
+      String dark =
+          s.computeOnServer(
+              server -> {
+                var l = server.overworld();
+                var torch = new BlockPos(50, 120, 70);
+                return l.getBlockState(torch).is(Blocks.TORCH) + " light=" + l.getBrightness(LightLayer.BLOCK, torch);
+              });
+      int light = Integer.parseInt(dark.substring(dark.indexOf('=') + 1));
+      boolean out = dark.startsWith("true") && light <= 11;
+      System.out.println("COLD burnt torch stays, dark=" + out + " " + dark + (out ? "" : " FAIL"));
+      if (!out) failures.add("burnt torch");
+      s.runCommand("time set midnight");
+      s.runCommand("weather clear");
+      // Only the burnt torch nearby, a lit one far behind it for comparison.
+      s.runCommand("fill 52 120 69 56 122 75 air");
+      s.runCommand("setblock 50 120 74 air");
+      s.runCommand("setblock 50 120 62 torch");
+      s.runCommand("tp @a 50.5 120.4 71.6 180 40");
+      s.runCommand("clear @a");
+      c.waitTicks(40);
+      int seen =
+          c.computeOnClient(
+              mc ->
+                  net.minecraft.util.LightCoordsUtil.block(
+                      net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, new BlockPos(50, 120, 70))));
+      System.out.println("COLD burnt torch drawn light=" + seen + (seen <= 8 ? "" : " FAIL"));
+      if (seen > 8) failures.add("burnt torch client light");
+      c.takeScreenshot("burnt-torch");
+      s.runCommand("setblock 50 120 70 air");
+      s.runCommand("setblock 50 120 70 torch");
+      c.waitTicks(5);
+      boolean fresh = s.computeOnServer(server -> !Embers.burnt(server.overworld(), new BlockPos(50, 120, 70)));
+      System.out.println("COLD replaced torch burns=" + fresh + (fresh ? "" : " FAIL"));
+      if (!fresh) failures.add("replaced torch");
+      s.runCommand("time set noon");
+      s.runCommand("weather clear");
+      s.runCommand("tp @a 43 126 41 0 50");
+      c.waitTicks(10);
+      c.takeScreenshot("shore-ice");
+
+      plants(c, s);
+      ground(c, s);
+
+      s.runCommand("time set midnight");
+      c.waitTicks(10);
+      c.takeScreenshot("ground-night");
+    }
+    if (!failures.isEmpty()) throw new AssertionError(String.join(", ", failures));
+  }
+
+  /** Close-ups of every kind of plant on snowy ground, then a mixed meadow from standing height. */
+  private static void plants(ClientGameTestContext c, TestServerContext s) {
+    s.runCommand("setblock -19 119 101 water");
+    s.runCommand("fill -19 120 100 -19 122 100 sugar_cane");
+    s.runCommand("setblock -18 120 100 short_grass");
+    s.runCommand("setblock -17 120 100 tall_grass[half=lower]");
+    s.runCommand("setblock -17 121 100 tall_grass[half=upper]");
+    s.runCommand("setblock -16 120 100 fern");
+    s.runCommand("setblock -15 120 100 large_fern[half=lower]");
+    s.runCommand("setblock -15 121 100 large_fern[half=upper]");
+    s.runCommand("setblock -11 120 100 sweet_berry_bush[age=3]");
+    s.runCommand("setblock -10 120 100 firefly_bush");
+    s.runCommand("setblock -9 120 100 poppy");
+    s.runCommand("setblock -8 120 100 red_mushroom");
+    s.runCommand("setblock -7 120 100 bush");
+    String[] meadow = {"short_grass", "short_grass", "short_grass", "fern", "bush", "dandelion"};
+    for (int x = -24; x <= -2; x++)
+      for (int z = 104; z <= 112; z++) {
+        int roll = Math.floorMod(x * 734287 + z * 912931, 17);
+        if (roll == 0) {
+          s.runCommand("setblock " + x + " 120 " + z + " tall_grass[half=lower]");
+          s.runCommand("setblock " + x + " 121 " + z + " tall_grass[half=upper]");
+        } else if (roll < 12) s.runCommand("setblock " + x + " 120 " + z + " " + meadow[roll % 6]);
+      }
+    s.runCommand("gamemode spectator @a");
+    c.runOnClient(mc -> mc.gui.hud.toggle());
+    s.runCommand("tp @a -16.5 119.7 97.9 0 14");
+    c.waitTicks(20);
+    c.takeScreenshot("plants-a");
+    s.runCommand("tp @a -8.5 119.4 98.3 0 20");
+    c.waitTicks(10);
+    c.takeScreenshot("plants-b");
+    s.runCommand("tp @a -12.5 120.4 94.5 0 16");
+    c.waitTicks(10);
+    c.takeScreenshot("plants-meadow");
+    c.runOnClient(mc -> mc.gui.hud.toggle());
+  }
+
+  /**
+   * Every kind of ground side by side, raised a block so their sides show, with a snow layer and a
+   * snow block for reference, by day and by night.
+   */
+  private static void ground(ClientGameTestContext c, TestServerContext s) {
+    String[] kinds = {
+      "grass_block", "podzol", "mycelium", "dirt", "coarse_dirt", "rooted_dirt", "grass_block", "snow_block"
+    };
+    for (int i = 0; i < kinds.length; i++) {
+      int x = -38 + 2 * i;
+      s.runCommand("fill " + x + " 120 50 " + (x + 1) + " 120 51 " + kinds[i]);
+    }
+    s.runCommand("fill -26 121 50 -25 121 51 snow[layers=2]");
+    s.runCommand("setblock -33 121 50 short_grass");
+    s.runCommand("setblock -31 121 51 fern");
+    s.runCommand("gamemode spectator @a");
+    c.runOnClient(mc -> mc.gui.hud.toggle());
+    s.runCommand("tp @a -30 124 44 0 45");
+    c.waitTicks(20);
+    c.takeScreenshot("ground-kinds");
+    s.runCommand("tp @a -32 121.4 47.4 0 50");
+    c.waitTicks(10);
+    c.takeScreenshot("ground-kinds-close");
+    s.runCommand("time set midnight");
+    s.runCommand("tp @a -30 124 44 0 45");
+    c.waitTicks(10);
+    c.takeScreenshot("ground-kinds-night");
+    s.runCommand("time set noon");
+    c.runOnClient(mc -> mc.gui.hud.toggle());
+  }
+
+  private void expect(ClientGameTestContext c, String name, int x, int z, boolean white) {
+    boolean actual = c.computeOnClient(mc -> Snowscape.white(mc.level, new BlockPos(x, 119, z)));
+    System.out.println("COLD " + name + " white=" + actual + (actual == white ? "" : " FAIL"));
+    if (actual != white) failures.add(name);
+  }
+
+  /**
+   * Loads real terrain in several places, then sprints a blizzard, for the profiler (see COLD_PERF in
+   * build.gradle). Run once normally and once with plain looks to compare.
+   */
+  private static void perf(ClientGameTestContext c) {
+    c.runOnClient(mc -> mc.options.renderDistance().set(12));
+    try (TestSingleplayerContext world =
+        c.worldBuilder()
+            .setUseConsistentSettings(false)
+            .adjustSettings(s -> s.setSeed("2412"))
+            .create()) {
+      var s = world.getServer();
+      s.runCommand("gamemode spectator @a");
+      s.runCommand("time set noon");
+      // Fixed waits: at this distance the client never reports every chunk as rendered.
+      c.waitTicks(600);
+      int[][] spots = {{600, 0}, {600, 600}, {0, 600}, {-600, 300}};
+      for (var spot : spots) {
+        s.runCommand("tp @a " + spot[0] + " 140 " + spot[1]);
+        c.waitTicks(300);
+      }
+      s.runCommand("weather thunder");
+      long start = System.nanoTime();
+      s.runCommand("tick sprint 6000");
+      c.waitTicks(20);
+      c.waitFor(mc -> !mc.getSingleplayerServer().tickRateManager().isSprinting(), 600 * 20);
+      System.out.println(
+          "COLD perf sprint 6000 ticks " + (System.nanoTime() - start) / 1_000_000 + " ms");
+      start = System.nanoTime();
+      c.waitTicks(200);
+      System.out.println("COLD perf 200 client ticks " + (System.nanoTime() - start) / 1_000_000 + " ms");
+      c.takeScreenshot("perf-blizzard");
+    }
+  }
+
+  private static void setup(ClientGameTestContext c) {
+    try (TestSingleplayerContext world =
+        c.worldBuilder()
+            .setUseConsistentSettings(false)
+            .adjustSettings(
+                s -> {
+                  s.setName("Winter");
+                  s.setGameMode(WorldCreationUiState.SelectedGameMode.SURVIVAL);
+                  s.setAllowCommands(true);
+                })
+            .create()) {
+      world.getConnection().waitForChunksDownload();
+      c.waitTicks(20);
+    }
+  }
+}
