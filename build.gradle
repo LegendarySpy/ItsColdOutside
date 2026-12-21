@@ -54,3 +54,10 @@ if (System.getenv('COLD_PERF')) {
 		if (System.getenv('COLD_PERF') == 'plain') vmArg '-Ditscoldoutside.plainLooks=true'
 	}
 }
+
+// COLD_MODS=a.jar:b.jar adds extra mods to the test run, for compatibility checks.
+if (System.getenv('COLD_MODS')) {
+	loom.runs.matching { it.name == 'clientGameTest' }.configureEach {
+		vmArg "-Dfabric.addMods=${System.getenv('COLD_MODS')}"
+	}
+}

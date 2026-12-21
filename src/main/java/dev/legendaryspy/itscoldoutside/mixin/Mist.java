@@ -9,7 +9,9 @@ import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import dev.legendaryspy.itscoldoutside.*;
 
-@Mixin(FogRenderer.class)
+// Runs before other mods' hooks on the same return, so renderers that copy the fog there (Sodium)
+// copy the storm fog too.
+@Mixin(value = FogRenderer.class, priority = 500)
 abstract class Mist {
   @Inject(method = "setupFog", at = @At("RETURN"))
   private void whiteout(
