@@ -248,6 +248,7 @@ public class Preview implements FabricClientGameTest {
 
       plants(c, s);
       ground(c, s);
+      bamboo(c, s);
 
       s.runCommand("time set midnight");
       c.waitTicks(10);
@@ -298,6 +299,42 @@ public class Preview implements FabricClientGameTest {
    * Every kind of ground side by side, raised a block so their sides show, with a snow layer and a
    * snow block for reference, by day and by night.
    */
+  /** A bamboo grove and a few cacti, close up and from a distance, by day and by night. */
+  private static void bamboo(ClientGameTestContext c, TestServerContext s) {
+    for (int x = -38; x <= -31; x++)
+      for (int z = 64; z <= 71; z++) {
+        int roll = Math.floorMod(x * 734287 + z * 912931, 11);
+        if (roll > 3) continue;
+        int height = 4 + Math.floorMod(x * 31 + z * 17, 6), age = roll & 1;
+        for (int i = 0; i < height; i++) {
+          String leaves = i == height - 1 || i == height - 2 ? "large" : i == height - 3 ? "small" : "none";
+          s.runCommand("setblock " + x + " " + (120 + i) + " " + z + " bamboo[age=" + age + ",leaves=" + leaves + "]");
+        }
+      }
+    s.runCommand("fill -29 118 59 -26 118 61 stone");
+    s.runCommand("fill -29 119 59 -26 119 61 sand");
+    s.runCommand("fill -29 120 60 -29 122 60 cactus");
+    s.runCommand("fill -27 120 60 -27 121 60 cactus");
+    s.runCommand("setblock -28 120 61 cactus");
+    s.runCommand("gamemode spectator @a");
+    c.runOnClient(mc -> mc.gui.hud.toggle());
+    s.runCommand("tp @a -34 126 55 0 18");
+    c.waitTicks(20);
+    c.takeScreenshot("bamboo-grove");
+    s.runCommand("tp @a -34.5 123 61 0 22");
+    c.waitTicks(10);
+    c.takeScreenshot("bamboo-close");
+    s.runCommand("tp @a -27.5 121 56.5 0 30");
+    c.waitTicks(10);
+    c.takeScreenshot("cactus");
+    s.runCommand("time set midnight");
+    s.runCommand("tp @a -34 126 55 0 18");
+    c.waitTicks(10);
+    c.takeScreenshot("bamboo-grove-night");
+    s.runCommand("time set noon");
+    c.runOnClient(mc -> mc.gui.hud.toggle());
+  }
+
   private static void ground(ClientGameTestContext c, TestServerContext s) {
     String[] kinds = {
       "grass_block", "podzol", "mycelium", "dirt", "coarse_dirt", "rooted_dirt", "grass_block", "snow_block"
