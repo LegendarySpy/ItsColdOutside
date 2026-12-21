@@ -37,6 +37,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 /**
  * Winter looks for leaves, plants and soil. A multiply tint can only darken, so a green texture can
@@ -70,6 +71,16 @@ public final class Frost {
     return generated("capped", texture);
   }
 
+  /** Ground under snow: the top of grass, podzol and soil. */
+  static Identifier covered(Identifier texture) {
+    return generated("covered", texture);
+  }
+
+  /** The top face of a plant at the top of its stack, like a cactus, under a cover of snow. */
+  static Identifier roof(Identifier texture) {
+    return generated("roof", texture);
+  }
+
   private static Identifier generated(String kind, Identifier texture) {
     var path = texture.getPath();
     return Identifier.fromNamespaceAndPath(
@@ -92,32 +103,41 @@ public final class Frost {
     public void run(ResourceManager resources, Output output) {
       var snow = Flakes.read(resources);
       var fringe = Fringe.read(resources);
-      var soils = soils();
+      var soils = named(Snowscape.Look.SOIL, "");
+      var grounds = named(null, "_top");
+      grounds.addAll(named(null, ""));
+      grounds.addAll(soils);
+      var leaves = named(Snowscape.Look.LEAVES, "");
       var files = resources.listResources("textures/block", f -> f.getPath().endsWith(".png"));
       for (var file : files.entrySet()) {
         var texture = TEXTURE_ID_CONVERTER.fileToId(file.getKey());
+        var resource = file.getValue();
         int seed = texture.hashCode();
         if (torch(texture))
-          generate(output, burnt(texture), file.getValue(), image -> image.mappedCopy(Frost::charred));
+          generate(output, burnt(texture), resource, image -> image.mappedCopy(Frost::charred));
         // Leaves keep their own look; their tint still decides how white they turn.
-        if (texture.getPath().contains("leaves")) {
-          generate(output, frosted(texture), file.getValue(), image -> image.mappedCopy(Frost::whiten));
+        if (leaves.contains(texture)) {
+          generate(output, frosted(texture), resource, image -> image.mappedCopy(Frost::whiten));
           continue;
         }
-        generate(
-            output,
-            frosted(texture),
-            file.getValue(),
-            image -> opaque(image) ? covered(image, snow) : winter(image, snow, seed, false));
-        boolean soil = fringe != null && soils.contains(texture);
+        if (grounds.contains(texture)) {
+          generate(output, covered(texture), resource, image -> opaque(image) ? covered(image, snow) : null);
+          if (fringe != null && soils.contains(texture))
+            generate(output, capped(texture), resource, image -> opaque(image) ? fringe.on(image) : null);
+          continue;
+        }
+        generate(output, frosted(texture), resource, image -> winter(image, snow, seed, false));
         generate(
             output,
             capped(texture),
-            file.getValue(),
-            image ->
-                soil && opaque(image)
-                    ? fringe.on(image)
-                    : stacks(image) ? winter(image, snow, seed, true) : null);
+            resource,
+            image -> stacks(image) ? winter(image, snow, seed, true) : null);
+        if (texture.getPath().endsWith("_top"))
+          generate(
+              output,
+              roof(texture),
+              resource,
+              image -> opaque(image) || stacks(image) ? null : covered(image, snow));
       }
       for (int d = 0; d < DEPTHS; d++)
         for (int v = 0; v < SHAPES; v++) {
@@ -133,19 +153,21 @@ public final class Frost {
   }
 
   /**
-   * Textures of soil blocks, which get a snow-fringed side. Found by the convention of naming a
-   * block's texture after the block, since models aren't loaded yet; a soil named otherwise just
-   * keeps a plain side.
+   * Textures named after blocks of a winter look, or with {@code look} null after ground with a
+   * snowy variant, plus {@code suffix}. Found by that naming convention since models aren't loaded
+   * yet; a block named otherwise gets the look of a plant, or for ground plain snow.
    */
-  private static Set<Identifier> soils() {
+  private static Set<Identifier> named(Snowscape.Look look, String suffix) {
     var colors = Minecraft.getInstance().getBlockColors();
-    var soils = new HashSet<Identifier>();
-    for (var block : BuiltInRegistries.BLOCK)
-      if (Snowscape.look(block.defaultBlockState(), colors) == Snowscape.Look.SOIL) {
-        var id = BuiltInRegistries.BLOCK.getKey(block);
-        soils.add(id.withPrefix("block/"));
-      }
-    return soils;
+    var named = new HashSet<Identifier>();
+    for (var block : BuiltInRegistries.BLOCK) {
+      var state = block.defaultBlockState();
+      if (look == null
+          ? state.hasProperty(BlockStateProperties.SNOWY)
+          : Snowscape.look(state, colors) == look)
+        named.add(BuiltInRegistries.BLOCK.getKey(block).withPath(p -> "block/" + p + suffix));
+    }
+    return named;
   }
 
   /** Adds a sprite painted from a pack texture, or none if {@code paint} returns null. */
@@ -276,12 +298,14 @@ public final class Frost {
       if (y == grid) continue;
       int left = x > 0 ? surface[x - 1] : grid, right = x < grid - 1 ? surface[x + 1] : grid;
       boolean flat = Math.abs(y - left) <= 1 || Math.abs(y - right) <= 1;
-      if (roll(seed, x, y, 0) < (flat ? .12f : .3f) * (grey ? .35f : 1)) continue;
+      // A stem's cut top is always capped; elsewhere some tips stay bare.
+      boolean stem = top && y == 0;
+      if (!stem && roll(seed, x, y, 0) < (flat ? .12f : .3f) * (grey ? .35f : 1)) continue;
       // Petals, berries and caps hold only a thin line, so their color still shows.
       int below = image.getPixel(x * scale + scale / 2, y * scale + scale / 2);
       boolean bright = chroma(below) >= 48 && (below >> 8 & 255) <= Math.max(below >> 16 & 255, below & 255);
       int depth = 1 + (flat && !bright && roll(seed, x, y, 1) < (grey ? .65f : .45f) ? 1 : 0);
-      if (top && y == 0 && roll(seed, x, y, 2) < .35f) depth += 1 + (int) (roll(seed, x, y, 3) * 2);
+      if (stem && roll(seed, x, y, 2) < .35f) depth += 1 + (int) (roll(seed, x, y, 3) * 2);
       for (int i = 0; i < depth && y + i < grid && solid[y + i][x]; i++) mask[y + i][x] = 1;
     }
     for (int y = 1; y < grid; y++)
@@ -311,20 +335,22 @@ public final class Frost {
     return ARGB.multiply(pixel, Snowscape.WINTER_GREEN);
   }
 
-  /** Greens turn the winter green at their own brightness; other hues lose a little color and warmth. */
+  /**
+   * Greens keep their own hue, so bamboo stays bamboo and cactus cactus, but frost over: less color,
+   * a cooler cast and a lift toward white. Other hues lose a little color and warmth.
+   */
   private static int cold(int pixel) {
-    int r = pixel >> 16 & 255, g = pixel >> 8 & 255, b = pixel & 255, w = Snowscape.WINTER_GREEN;
-    int wr = w >> 16 & 255, wg = w >> 8 & 255, wb = w & 255;
-    float lum = (r + g + b) / 3f, mean = (wr + wg + wb) / 3f;
-    float green = Math.clamp((g - Math.max(r, b)) / 30f, 0, 1);
+    int r = pixel >> 16 & 255, g = pixel >> 8 & 255, b = pixel & 255;
+    float lum = (r + g + b) / 3f, green = Math.clamp((g - Math.max(r, b)) / 30f, 0, 1);
     return pixel & 0xff000000
-        | cold(lum, r, .9f, lum * wr / mean, green) << 16
-        | cold(lum, g, .92f, lum * wg / mean, green) << 8
-        | cold(lum, b, .97f, lum * wb / mean, green);
+        | cold(lum, r, .9f, .93f, green) << 16
+        | cold(lum, g, .92f, .97f, green) << 8
+        | cold(lum, b, .97f, 1.05f, green);
   }
 
-  private static int cold(float lum, int c, float dim, float winter, float green) {
-    return Math.clamp(Math.round(Mth.lerp(green, (lum + (c - lum) * .9f) * dim, winter * .92f)), 0, 255);
+  private static int cold(float lum, int c, float dim, float cool, float green) {
+    float kept = (lum + (c - lum) * .9f) * dim, frost = (lum + (c - lum) * .5f) * cool;
+    return Math.clamp(Math.round(Mth.lerp(green, kept, frost + (255 - frost) * .2f)), 0, 255);
   }
 
   /**
@@ -347,7 +373,8 @@ public final class Frost {
         while (at > 0 && sorted[at - 1] == sorted[at]) at--;
         float light = at / (float) sorted.length;
         int cover = ARGB.multiply(snow.at(x, y), Snowscape.DUSTING);
-        under.setPixel(x, y, ARGB.srgbLerp(.1f + .08f * (1 - light), cover, under.getPixel(x, y)));
+        int p = under.getPixel(x, y);
+        under.setPixel(x, y, p & 0xff000000 | ARGB.srgbLerp(.1f + .08f * (1 - light), cover, p) & 0xffffff);
       }
     return under;
   }
@@ -466,13 +493,17 @@ public final class Frost {
     var from = new ArrayList<TextureAtlasSprite>();
     var to = new ArrayList<TextureAtlasSprite>();
     var capped = new ArrayList<TextureAtlasSprite>();
+    var roofs = new ArrayList<TextureAtlasSprite>();
     for (var sprite : sprites.entrySet()) {
-      var frost = lookup.apply(frosted(sprite.getKey()));
+      var key = sprite.getKey();
+      var frost = lookup.apply(look == Snowscape.Look.SOIL ? covered(key) : frosted(key));
       if (frost == null) continue;
-      var cap = look != Snowscape.Look.LEAVES ? lookup.apply(capped(sprite.getKey())) : null;
+      var cap = look != Snowscape.Look.LEAVES ? lookup.apply(capped(key)) : null;
+      var roof = look == Snowscape.Look.PLANT ? lookup.apply(roof(key)) : null;
       from.add(sprite.getValue());
       to.add(frost.sprite());
       capped.add(cap == null ? null : cap.sprite());
+      roofs.add(roof == null ? null : roof.sprite());
     }
     // Plants can still be muted without a winter copy; leaves and soil need theirs.
     if (from.isEmpty() && look != Snowscape.Look.PLANT) return model;
@@ -492,6 +523,7 @@ public final class Frost {
         from.toArray(TextureAtlasSprite[]::new),
         to.toArray(TextureAtlasSprite[]::new),
         capped.stream().anyMatch(Objects::nonNull) ? capped.toArray(TextureAtlasSprite[]::new) : null,
+        roofs.stream().anyMatch(Objects::nonNull) ? roofs.toArray(TextureAtlasSprite[]::new) : null,
         particle,
         clumps);
   }
@@ -501,7 +533,7 @@ public final class Frost {
    * null if it has none.
    */
   static Material.Baked covered(BlockStateModel model, Function<Identifier, Material.Baked> lookup) {
-    for (var top : sprites(model, Direction.UP).keySet()) return lookup.apply(frosted(top));
+    for (var top : sprites(model, Direction.UP).keySet()) return lookup.apply(covered(top));
     return null;
   }
 
@@ -617,8 +649,9 @@ public final class Frost {
    */
   private static final class Model extends WrapperBlockStateModel {
     private final Snowscape.Look look;
-    // Capped copies, null where a texture has none; tops falls back to the plain copy.
-    private final TextureAtlasSprite[] from, to, capped, tops;
+    // Capped copies and roofs, null where a texture has none. Sides at the top of a stack use tops,
+    // falling back to the plain copy; top faces there use ups, a roof or else the capped copy.
+    private final TextureAtlasSprite[] from, to, capped, tops, ups;
     private final Material.Baked particle;
     private final Material.Baked[] clumps;
 
@@ -628,6 +661,7 @@ public final class Frost {
         TextureAtlasSprite[] from,
         TextureAtlasSprite[] to,
         TextureAtlasSprite[] capped,
+        TextureAtlasSprite[] roofs,
         Material.Baked particle,
         Material.Baked[] clumps) {
       super(model);
@@ -637,6 +671,9 @@ public final class Frost {
       this.capped = capped;
       tops = capped == null ? null : capped.clone();
       if (tops != null) for (int k = 0; k < tops.length; k++) if (tops[k] == null) tops[k] = to[k];
+      ups = roofs == null ? capped : roofs.clone();
+      if (roofs != null && capped != null)
+        for (int k = 0; k < ups.length; k++) if (ups[k] == null) ups[k] = capped[k];
       this.particle = particle;
       this.clumps = clumps;
     }
@@ -662,11 +699,11 @@ public final class Frost {
         super.emitQuads(emitter, level, pos, state, random, cull);
         return;
       }
-      // The top of a stack, like the last block of sugar cane, wears a cap of snow.
+      // The top of a stack, like the last block of sugar cane or bamboo, wears a cap of snow.
       boolean top =
           swap
               && look == Snowscape.Look.PLANT
-              && capped != null
+              && ups != null
               && !level.getBlockState(pos.above()).is(state.getBlock());
       // Half the plants show their copy mirrored, so their snow never lines up in rows. By column,
       // so stacked pieces agree.
@@ -682,7 +719,10 @@ public final class Frost {
               case PLANT -> {
                 // Flat plants like lily pads stay tinted: snow along a texture's top edge would
                 // lie on just one side of them.
-                if (swap && q.lightFace().getAxis() != Direction.Axis.Y && remap(q, top ? tops : to, mirror))
+                boolean flat = q.lightFace().getAxis() == Direction.Axis.Y;
+                if (swap && !flat && remap(q, top && tops != null ? tops : to, mirror))
+                  q.tintIndex(-1);
+                else if (top && q.lightFace() == Direction.UP && remap(q, ups, false))
                   q.tintIndex(-1);
                 else if (q.tintIndex() == -1) q.color(muted, muted, muted, muted);
               }
