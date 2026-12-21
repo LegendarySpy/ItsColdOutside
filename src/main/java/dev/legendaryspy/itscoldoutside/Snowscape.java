@@ -201,16 +201,29 @@ public final class Snowscape {
 
   /**
    * The highest block in a column that shelters what's below it. Stalks, posts and bars block
-   * movement but don't cover anything, so bamboo, fences and the like are passed through.
+   * movement but don't cover anything, so bamboo, fences and the like are passed through, and so are
+   * a tree's own branches: logs touching leaves that grew there.
    */
   private static int roof(LevelChunk chunk, int x, int z) {
     int y = chunk.getHeight(GROUND, x, z), floor = chunk.getMinY();
     var at = new BlockPos.MutableBlockPos(x, y, z);
-    for (int i = 0; i < 32 && y > floor; i++, y--) {
+    for (int i = 0; i < 64 && y > floor; i++, y--) {
       var state = chunk.getBlockState(at.setY(y));
-      if (!state.isAir() && Block.isFaceFull(state.getCollisionShape(chunk, at), Direction.UP)) return y;
+      if (!state.isAir()
+          && Block.isFaceFull(state.getCollisionShape(chunk, at), Direction.UP)
+          && !(state.is(BlockTags.LOGS) && branch(at))) return y;
     }
     return y;
+  }
+
+  private static boolean branch(BlockPos log) {
+    var level = Minecraft.getInstance().level;
+    for (var side : Direction.values()) {
+      var state = level.getBlockState(log.relative(side));
+      if (state.getBlock() instanceof LeavesBlock && !state.getValue(LeavesBlock.PERSISTENT))
+        return true;
+    }
+    return false;
   }
 
   /**
