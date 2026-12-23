@@ -316,6 +316,12 @@ public class Preview implements FabricClientGameTest {
     s.runCommand("tp @a 41.4 118.15 63.5 -90 25");
     c.waitTicks(20);
     c.takeScreenshot("underwater-shallow");
+    // The waterline: snowy grass, dirt and podzol keep a thin lip of snow above the water.
+    s.runCommand("fill 51 119 56 51 119 57 dirt");
+    s.runCommand("fill 51 119 58 51 119 59 podzol");
+    s.runCommand("tp @a 49.3 118.9 57.6 -75 25");
+    c.waitTicks(20);
+    c.takeScreenshot("waterline");
     c.runOnClient(mc -> mc.gui.hud.toggle());
     s.runCommand("effect clear @a night_vision");
     for (int x = 43; x <= 48; x++)

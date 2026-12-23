@@ -71,6 +71,11 @@ public final class Frost {
     return generated("capped", texture);
   }
 
+  /** The side of soil at the waterline: a thin lip of snow on what stands clear of the water. */
+  static Identifier shore(Identifier texture) {
+    return generated("shore", texture);
+  }
+
   /** Ground under snow: the top of grass, podzol and soil. */
   static Identifier covered(Identifier texture) {
     return generated("covered", texture);
@@ -103,6 +108,7 @@ public final class Frost {
     public void run(ResourceManager resources, Output output) {
       var snow = Flakes.read(resources);
       var fringe = Fringe.read(resources);
+      var lip = fringe == null ? null : fringe.thin();
       var soils = named(Snowscape.Look.SOIL, "");
       var grounds = named(null, "_top");
       grounds.addAll(named(null, ""));
@@ -122,8 +128,10 @@ public final class Frost {
         }
         if (grounds.contains(texture)) {
           generate(output, covered(texture), resource, image -> opaque(image) ? covered(image, snow) : null);
-          if (fringe != null && soils.contains(texture))
+          if (fringe != null && soils.contains(texture)) {
             generate(output, capped(texture), resource, image -> opaque(image) ? fringe.on(image) : null);
+            generate(output, shore(texture), resource, image -> opaque(image) ? lip.on(image) : null);
+          }
           continue;
         }
         generate(output, frosted(texture), resource, image -> winter(image, snow, seed, false));
@@ -412,6 +420,22 @@ public final class Frost {
       }
     }
 
+    /** Only the two pixels above a waterline: one all along, and a second where the fringe hangs low. */
+    Fringe thin() {
+      var hang = new int[16];
+      int total = 0;
+      for (int x = 0; x < 16; x++) {
+        while (hang[x] < 16 && mask[hang[x]][x]) hang[x]++;
+        total += hang[x];
+      }
+      var lip = new boolean[16][16];
+      for (int x = 0; x < 16; x++) {
+        lip[0][x] = true;
+        lip[1][x] = hang[x] * 16 >= total;
+      }
+      return new Fringe(size, argb, lip);
+    }
+
     NativeImage on(NativeImage image) {
       int size = image.getWidth();
       var out = image.mappedCopy(p -> p);
@@ -494,16 +518,19 @@ public final class Frost {
     var to = new ArrayList<TextureAtlasSprite>();
     var capped = new ArrayList<TextureAtlasSprite>();
     var roofs = new ArrayList<TextureAtlasSprite>();
+    var shores = new ArrayList<TextureAtlasSprite>();
     for (var sprite : sprites.entrySet()) {
       var key = sprite.getKey();
       var frost = lookup.apply(look == Snowscape.Look.SOIL ? covered(key) : frosted(key));
       if (frost == null) continue;
       var cap = look != Snowscape.Look.LEAVES ? lookup.apply(capped(key)) : null;
       var roof = look == Snowscape.Look.PLANT ? lookup.apply(roof(key)) : null;
+      var shore = look == Snowscape.Look.SOIL ? lookup.apply(shore(key)) : null;
       from.add(sprite.getValue());
       to.add(frost.sprite());
       capped.add(cap == null ? null : cap.sprite());
       roofs.add(roof == null ? null : roof.sprite());
+      shores.add(shore == null ? null : shore.sprite());
     }
     // Plants can still be muted without a winter copy; leaves and soil need theirs.
     if (from.isEmpty() && look != Snowscape.Look.PLANT) return model;
@@ -524,6 +551,7 @@ public final class Frost {
         to.toArray(TextureAtlasSprite[]::new),
         capped.stream().anyMatch(Objects::nonNull) ? capped.toArray(TextureAtlasSprite[]::new) : null,
         roofs.stream().anyMatch(Objects::nonNull) ? roofs.toArray(TextureAtlasSprite[]::new) : null,
+        shores.toArray(TextureAtlasSprite[]::new),
         particle,
         clumps);
   }
@@ -538,8 +566,8 @@ public final class Frost {
   }
 
   /** The texture a model draws underneath, or null if it has none: bare dirt, for snowy ground. */
-  static Material.Baked bottom(BlockStateModel model, Function<Identifier, Material.Baked> lookup) {
-    for (var bottom : sprites(model, Direction.DOWN).keySet()) return lookup.apply(bottom);
+  static Identifier bottom(BlockStateModel model) {
+    for (var bottom : sprites(model, Direction.DOWN).keySet()) return bottom;
     return null;
   }
 
@@ -657,7 +685,7 @@ public final class Frost {
     private final Snowscape.Look look;
     // Capped copies and roofs, null where a texture has none. Sides at the top of a stack use tops,
     // falling back to the plain copy; top faces there use ups, a roof or else the capped copy.
-    private final TextureAtlasSprite[] from, to, capped, tops, ups;
+    private final TextureAtlasSprite[] from, to, capped, tops, ups, shores;
     private final Material.Baked particle;
     private final Material.Baked[] clumps;
 
@@ -668,6 +696,7 @@ public final class Frost {
         TextureAtlasSprite[] to,
         TextureAtlasSprite[] capped,
         TextureAtlasSprite[] roofs,
+        TextureAtlasSprite[] shores,
         Material.Baked particle,
         Material.Baked[] clumps) {
       super(model);
@@ -675,6 +704,7 @@ public final class Frost {
       this.from = from;
       this.to = to;
       this.capped = capped;
+      this.shores = shores;
       tops = capped == null ? null : capped.clone();
       if (tops != null) for (int k = 0; k < tops.length; k++) if (tops[k] == null) tops[k] = to[k];
       ups = roofs == null ? capped : roofs.clone();
@@ -720,9 +750,10 @@ public final class Frost {
               case LEAVES -> remap(q, to, false);
               case SOIL -> {
                 if (q.lightFace() == Direction.UP) remap(q, to, false);
-                else if (capped != null
-                    && q.lightFace() != Direction.DOWN
-                    && !Snowscape.wet(level, pos, q.lightFace())) remap(q, capped, false);
+                else if (capped != null && q.lightFace() != Direction.DOWN) {
+                  if (!Snowscape.wet(level, pos, q.lightFace())) remap(q, capped, false);
+                  else if (Snowscape.shore(level, pos, q.lightFace())) remap(q, shores, false);
+                }
               }
               case PLANT -> {
                 // Flat plants like lily pads stay tinted: snow along a texture's top edge would

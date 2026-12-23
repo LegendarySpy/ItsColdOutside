@@ -82,6 +82,9 @@ public final class Snowscape {
                       }
                       var baker = ctx.baker();
                       var covered = Frost.covered(model, id -> material(baker, id));
+                      var soil = Frost.bottom(model);
+                      var bare = soil == null ? null : material(baker, soil);
+                      var shore = soil == null ? null : material(baker, Frost.shore(soil));
                       var ground =
                           new Ground(
                               model,
@@ -89,7 +92,8 @@ public final class Snowscape {
                                   ? covered
                                   : baker.materials().get(SNOW, () -> "itscoldoutside:snowy_ground"),
                               covered != null,
-                              Frost.bottom(model, id -> material(baker, id)));
+                              bare,
+                              shore == null ? bare : shore);
                       grounds.put(state.getBlock(), ground);
                       return ground;
                     }));
@@ -219,6 +223,11 @@ public final class Snowscape {
     return view.getFluidState(pos.relative(face)).is(FluidTags.WATER);
   }
 
+  /** Whether a wet side meets the water's surface, so its top edge stands clear of the water. */
+  static boolean shore(BlockAndTintGetter view, BlockPos pos, Direction side) {
+    return !view.getFluidState(pos.relative(side).above()).is(FluidTags.WATER);
+  }
+
   /**
    * The highest block in a column that shelters what's below it. Stalks, posts and bars block
    * movement but don't cover anything, so bamboo, fences and the like are passed through, and so are
@@ -342,13 +351,19 @@ public final class Snowscape {
   private static final class Ground extends WrapperBlockStateModel {
     private final Material.Baked snow;
     private final boolean covered;
-    private final Material.Baked soil;
+    private final Material.Baked soil, shore;
 
-    Ground(BlockStateModel model, Material.Baked snow, boolean covered, Material.Baked soil) {
+    Ground(
+        BlockStateModel model,
+        Material.Baked snow,
+        boolean covered,
+        Material.Baked soil,
+        Material.Baked shore) {
       super(model);
       this.snow = snow;
       this.covered = covered;
       this.soil = soil;
+      this.shore = shore;
     }
 
     private static BlockStateModel snowy(BlockAndTintGetter level, BlockPos pos, BlockState state) {
@@ -395,7 +410,8 @@ public final class Snowscape {
               q.tintIndex(-1);
               q.color(color, color, color, color);
             } else if (soil != null && q.lightFace() != Direction.DOWN && wet(level, pos, q.lightFace())) {
-              q.materialBake(soil, MutableQuadView.BAKE_LOCK_UV);
+              q.materialBake(
+                  shore(level, pos, q.lightFace()) ? shore : soil, MutableQuadView.BAKE_LOCK_UV);
               q.tintIndex(-1);
             }
             return true;
