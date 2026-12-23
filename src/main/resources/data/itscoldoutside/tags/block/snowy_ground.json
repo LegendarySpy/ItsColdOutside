@@ -1,0 +1,10 @@
+{
+  "values": [
+    "#minecraft:dirt",
+    "#minecraft:sand",
+    "#minecraft:sculk_replaceable",
+    "minecraft:suspicious_gravel",
+    { "id": "#c:gravels", "required": false },
+    { "id": "#c:ores", "required": false }
+  ]
+}

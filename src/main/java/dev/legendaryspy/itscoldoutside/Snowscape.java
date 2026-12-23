@@ -7,6 +7,7 @@ import java.util.function.Predicate;
 import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
 import net.fabricmc.fabric.api.client.model.loading.v1.wrapper.WrapperBlockStateModel;
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.*;
+import net.fabricmc.fabric.api.tag.client.v1.ClientTags;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.color.block.*;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
@@ -17,7 +18,9 @@ import net.minecraft.core.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
@@ -50,6 +53,8 @@ public final class Snowscape {
   private static final int MUTED = 0xffa4adba;
   // Slightly cooler than real snow so a dusted grass block never passes for a snow block.
   static final int DUSTING = 0xffdfe9ec;
+  private static final TagKey<Block> SNOWY_GROUND =
+      TagKey.create(Registries.BLOCK, Identifier.parse("itscoldoutside:snowy_ground"));
   private static final Material SNOW = new Material(Identifier.withDefaultNamespace("block/snow"));
   private static final SimplexNoise patches = new SimplexNoise(new LegacyRandomSource(2412));
   private static final Map<BlockState, BlockStateModel> snowyModels = new ConcurrentHashMap<>();
@@ -108,8 +113,8 @@ public final class Snowscape {
 
   /**
    * Leaves go white; anything that grows (by its vegetation class or its plant or grass map color)
-   * frosts; bare dirt gets a frosted top. Dirt is matched loosely here, by map color, and confirmed
-   * by the dirt tag once the world is loaded.
+   * frosts; natural ground without a snowy variant, from sand to stone, gets a frosted top. Its tag is
+   * read from the installed mods, since models are baked before any world brings its own tags.
    */
   static Look look(BlockState state, BlockColors colors) {
     var block = state.getBlock();
@@ -120,7 +125,8 @@ public final class Snowscape {
     if (block instanceof VegetationBlock
         || (color == MapColor.PLANT || color == MapColor.GRASS) && tinted
         || color == MapColor.PLANT && !state.isSolidRender()) return Look.PLANT;
-    if (color == MapColor.DIRT && state.isSolidRender()) return Look.SOIL;
+    if (state.isSolidRender()
+        && ClientTags.isInLocal(SNOWY_GROUND, block.builtInRegistryHolder().key())) return Look.SOIL;
     return null;
   }
 
@@ -161,12 +167,17 @@ public final class Snowscape {
     return ((Mth.getSeed(pos.getX(), 0, pos.getZ()) >>> 16 & 255) / 255f - .5f) * .2f;
   }
 
+  /** Under a solid block, as nearly all stone is, so there's no need to look any further for snow. */
+  static boolean buried(BlockAndTintGetter view, BlockPos pos) {
+    return view.getBlockState(pos.above()).isSolidRender();
+  }
+
   /** Snow reaching a block in a winter look: leaves and soil by their own spot, plants by their footing. */
   static float cover(BlockAndTintGetter view, BlockPos pos, BlockState state, Look look) {
     return switch (look) {
       case LEAVES -> snowiness(view, pos);
       case PLANT -> snowiness(view, footing(view, pos, state));
-      case SOIL -> state.is(BlockTags.DIRT) ? snowiness(view, pos) : 0;
+      case SOIL -> buried(view, pos) ? 0 : snowiness(view, pos);
     };
   }
 

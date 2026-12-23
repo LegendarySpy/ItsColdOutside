@@ -44,6 +44,8 @@ Config is at `config/itscoldoutside.properties`. The [defaults file](src/main/re
 
 To have a biome get snowflakes but no deep snow or blizzards (like hot biomes), add it to the `itscoldoutside:dusting` biome tag. Setting the `max_snow_accumulation_height` game rule to 0 stops snow from piling up.
 
+Natural ground looks snowy, including modded blocks in the usual terrain tags. To add another block, put it in the `itscoldoutside:snowy_ground` block tag inside a mod.
+
 ## Add-ons
 
 Other mods can change how cold it is without this mod needing them. Implement [`ColdAddon`](src/main/java/dev/legendaryspy/itscoldoutside/api/ColdAddon.java) and add it under the `itscoldoutside` entrypoint:

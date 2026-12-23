@@ -271,7 +271,9 @@ public class Preview implements FabricClientGameTest {
       c.waitTicks(10);
       c.takeScreenshot("shore-ice");
 
+      s.runCommand("fill 38 119 98 42 119 102 sand");
       underwater(c, s);
+      expect(c, "desert sand", 40, 100, false);
       plants(c, s);
       ground(c, s);
       bamboo(c, s);
@@ -317,11 +319,12 @@ public class Preview implements FabricClientGameTest {
     c.waitTicks(20);
     c.takeScreenshot("underwater-shallow");
     // The waterline: snowy grass, dirt and podzol keep a thin lip of snow above the water.
-    s.runCommand("fill 51 119 56 51 119 57 dirt");
-    s.runCommand("fill 51 119 58 51 119 59 podzol");
+    String[] bank = {"sand", "gravel", "clay", "stone", "dirt", "podzol"};
+    for (int i = 0; i < bank.length; i++) s.runCommand("setblock 51 119 " + (54 + i) + " " + bank[i]);
     s.runCommand("tp @a 49.3 118.9 57.6 -75 25");
     c.waitTicks(20);
     c.takeScreenshot("waterline");
+    kinds(c, s);
     c.runOnClient(mc -> mc.gui.hud.toggle());
     s.runCommand("effect clear @a night_vision");
     for (int x = 43; x <= 48; x++)
@@ -411,6 +414,36 @@ public class Preview implements FabricClientGameTest {
     c.takeScreenshot("bamboo-grove-night");
     s.runCommand("time set noon");
     c.runOnClient(mc -> mc.gui.hud.toggle());
+  }
+
+  /** All natural ground is dusted, whatever it's made of; what people build with isn't. */
+  private void kinds(ClientGameTestContext c, TestServerContext s) {
+    String[] kinds = {
+      "sand", "red_sand", "gravel", "clay", "mud", "moss_block", "stone", "andesite", "granite", "tuff",
+      "calcite", "sandstone", "terracotta", "coal_ore", "cobblestone", "oak_planks"
+    };
+    for (int i = 0; i < kinds.length; i++) {
+      int x = 34 + 2 * (i % 8), z = 68 + 3 * (i / 8);
+      s.runCommand("fill " + x + " 120 " + z + " " + (x + 1) + " 120 " + (z + 1) + " " + kinds[i]);
+    }
+    s.runCommand("tp @a 42 124 63 0 42");
+    c.waitTicks(20);
+    c.takeScreenshot("natural-ground");
+    for (int i = 0; i < kinds.length; i++) {
+      var pos = new BlockPos(34 + 2 * (i % 8), 120, 68 + 3 * (i / 8));
+      boolean white =
+          c.computeOnClient(
+              mc -> {
+                var state = mc.level.getBlockState(pos);
+                var look = Snowscape.look(state, mc.getBlockColors());
+                return look != null && Snowscape.swaps(look, Snowscape.cover(mc.level, pos, state, look), pos);
+              });
+      if (white == i < 14) continue;
+      System.out.println("COLD natural ground " + kinds[i] + " white=" + white + " FAIL");
+      failures.add(kinds[i]);
+    }
+    System.out.println("COLD natural ground checked=" + kinds.length);
+    s.runCommand("fill 34 120 68 49 120 72 air");
   }
 
   private static void ground(ClientGameTestContext c, TestServerContext s) {

@@ -113,6 +113,7 @@ public final class Frost {
       var grounds = named(null, "_top");
       grounds.addAll(named(null, ""));
       grounds.addAll(soils);
+      grounds.addAll(named(Snowscape.Look.SOIL, "_top"));
       var leaves = named(Snowscape.Look.LEAVES, "");
       var files = resources.listResources("textures/block", f -> f.getPath().endsWith(".png"));
       for (var file : files.entrySet()) {
@@ -717,7 +718,10 @@ public final class Frost {
     @Override
     public Object createGeometryKey(
         BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource random) {
-      return null; // Geometry depends on the surroundings, so it can't be shared.
+      // Geometry depends on the surroundings, so it can't be shared, except deep in the ground.
+      return look == Snowscape.Look.SOIL && level != null && Snowscape.buried(level, pos)
+          ? super.createGeometryKey(level, pos, state, random)
+          : null;
     }
 
     @Override
