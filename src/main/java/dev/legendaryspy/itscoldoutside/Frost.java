@@ -537,6 +537,12 @@ public final class Frost {
     return null;
   }
 
+  /** The texture a model draws underneath, or null if it has none: bare dirt, for snowy ground. */
+  static Material.Baked bottom(BlockStateModel model, Function<Identifier, Material.Baked> lookup) {
+    for (var bottom : sprites(model, Direction.DOWN).keySet()) return lookup.apply(bottom);
+    return null;
+  }
+
   /** Every texture a model draws on one face, across its random variants. */
   private static Map<Identifier, TextureAtlasSprite> sprites(BlockStateModel model, Direction face) {
     var sprites = new LinkedHashMap<Identifier, TextureAtlasSprite>();
@@ -714,7 +720,9 @@ public final class Frost {
               case LEAVES -> remap(q, to, false);
               case SOIL -> {
                 if (q.lightFace() == Direction.UP) remap(q, to, false);
-                else if (capped != null && q.lightFace() != Direction.DOWN) remap(q, capped, false);
+                else if (capped != null
+                    && q.lightFace() != Direction.DOWN
+                    && !Snowscape.wet(level, pos, q.lightFace())) remap(q, capped, false);
               }
               case PLANT -> {
                 // Flat plants like lily pads stay tinted: snow along a texture's top edge would
@@ -743,7 +751,9 @@ public final class Frost {
       int depth = Math.min(DEPTHS - 1, (layers - 1) / 2);
       long seed = Mth.getSeed(pos);
       for (var side : SIDES) {
-        if (cull.test(side) || level.getBlockState(pos.relative(side)).is(BlockTags.LEAVES)) continue;
+        if (cull.test(side)
+            || level.getBlockState(pos.relative(side)).is(BlockTags.LEAVES)
+            || Snowscape.wet(level, pos, side)) continue;
         int roll = (int) (seed >>> (side.ordinal() * 5) & 31);
         var clump = clumps[depth * SHAPES + roll % SHAPES];
         // A hair outside the leaf face so the two never flicker against each other.

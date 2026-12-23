@@ -44,6 +44,16 @@ public class Preview implements FabricClientGameTest {
       if (!failures.isEmpty()) throw new AssertionError(String.join(", ", failures));
       return;
     }
+    if (System.getenv("COLD_WATER") != null) {
+      try (var world = c.worldBuilder().create()) {
+        world.getConnection().waitForChunksDownload();
+        world.getServer().runCommand("time set noon");
+        world.getServer().runCommand("fill 30 119 40 60 119 75 grass_block");
+        underwater(c, world.getServer());
+      }
+      if (!failures.isEmpty()) throw new AssertionError(String.join(", ", failures));
+      return;
+    }
     try (var world = c.worldBuilder().create()) {
       var s = world.getServer();
       world.getConnection().waitForChunksDownload();
@@ -261,6 +271,7 @@ public class Preview implements FabricClientGameTest {
       c.waitTicks(10);
       c.takeScreenshot("shore-ice");
 
+      underwater(c, s);
       plants(c, s);
       ground(c, s);
       bamboo(c, s);
@@ -272,6 +283,50 @@ public class Preview implements FabricClientGameTest {
       c.takeScreenshot("ground-night");
     }
     if (!failures.isEmpty()) throw new AssertionError(String.join(", ", failures));
+  }
+
+  /** Nothing below the surface of a pool is snowy, while its banks are. */
+  private void underwater(ClientGameTestContext c, TestServerContext s) {
+    s.runCommand("fill 41 115 53 51 118 61 dirt");
+    s.runCommand("fill 42 117 54 50 119 60 water");
+    String[] floor = {"grass_block", "grass_block[snowy=true]", "dirt", "coarse_dirt", "sand", "podzol"};
+    for (int i = 0; i < floor.length; i++)
+      s.runCommand("fill " + (43 + i) + " 116 54 " + (43 + i) + " 116 60 " + floor[i]);
+    s.runCommand("fill 43 117 55 48 117 55 seagrass");
+    // A shallow strip between snowy banks, where Better Snow Coverage draws snow under the seagrass.
+    s.runCommand("fill 38 112 62 52 118 68 stone");
+    s.runCommand("fill 41 119 63 42 119 63 water");
+    s.runCommand("fill 43 119 63 48 119 63 seagrass");
+    s.runCommand("fill 42 120 62 49 120 62 snow");
+    s.runCommand("fill 42 120 64 49 120 64 snow");
+    for (int x = 43; x <= 48; x += 2) {
+      s.runCommand("setblock " + x + " 117 57 tall_seagrass[half=lower]");
+      s.runCommand("setblock " + x + " 118 57 tall_seagrass[half=upper]");
+    }
+    s.runCommand("fill 41 120 53 51 120 53 snow");
+    s.runCommand("gamemode spectator @a");
+    s.runCommand("effect give @a night_vision infinite 0 true");
+    c.runOnClient(mc -> mc.gui.hud.toggle());
+    s.runCommand("tp @a 46 122.5 51.5 0 50");
+    c.waitTicks(20);
+    c.takeScreenshot("underwater");
+    s.runCommand("tp @a 46 117.9 60.5 180 25");
+    c.waitTicks(20);
+    c.takeScreenshot("underwater-close");
+    s.runCommand("tp @a 41.4 118.15 63.5 -90 25");
+    c.waitTicks(20);
+    c.takeScreenshot("underwater-shallow");
+    c.runOnClient(mc -> mc.gui.hud.toggle());
+    s.runCommand("effect clear @a night_vision");
+    for (int x = 43; x <= 48; x++)
+      for (int z = 54; z <= 60; z++) {
+        var pos = new BlockPos(x, 116, z);
+        if (!c.computeOnClient(mc -> Snowscape.white(mc.level, pos))) continue;
+        System.out.println("COLD underwater white at " + pos + " FAIL");
+        failures.add("underwater");
+        return;
+      }
+    System.out.println("COLD underwater bare=true");
   }
 
   /** Close-ups of every kind of plant on snowy ground, then a mixed meadow from standing height. */

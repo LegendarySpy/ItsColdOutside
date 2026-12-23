@@ -16,6 +16,7 @@ import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.util.ARGB;
@@ -68,6 +69,7 @@ public final class Snowscape {
                       var state = ctx.state();
                       if (state.getBlock() instanceof TorchBlock)
                         return Frost.charred(model, id -> material(ctx.baker(), id));
+                      if (state.getBlock() instanceof SnowLayerBlock) return new Layer(model);
                       if (!state.hasProperty(SNOWY)) {
                         var look = look(state, Minecraft.getInstance().getBlockColors());
                         return look == null
@@ -86,7 +88,8 @@ public final class Snowscape {
                               covered != null
                                   ? covered
                                   : baker.materials().get(SNOW, () -> "itscoldoutside:snowy_ground"),
-                              covered != null);
+                              covered != null,
+                              Frost.bottom(model, id -> material(baker, id)));
                       grounds.put(state.getBlock(), ground);
                       return ground;
                     }));
@@ -186,7 +189,7 @@ public final class Snowscape {
    * in broad patches toward hot biomes.
    */
   static float snowiness(BlockAndTintGetter view, BlockPos pos) {
-    if (!overworld()) return 0;
+    if (!overworld() || submerged(view, pos)) return 0;
     var chunk = chunk(pos);
     if (chunk == null || !chunk.hasPrimedHeightmap(GROUND)) return 1;
     int x = pos.getX(), z = pos.getZ();
@@ -204,6 +207,16 @@ public final class Snowscape {
     float edge =
         .5f + .4f * patches.get(x * .045, z * .045) + .18f * patches.get(x * .21 + 91, z * .21);
     return Math.min(snow, Math.clamp((cover - edge) / .3f + .5f, 0, 1));
+  }
+
+  /** Snow melts into water, so nothing with water on top of it is ever white. */
+  private static boolean submerged(BlockAndTintGetter view, BlockPos pos) {
+    return wet(view, pos, Direction.UP);
+  }
+
+  /** Whether a face of a block touches water, which washes the snow off it. */
+  static boolean wet(BlockAndTintGetter view, BlockPos pos, Direction face) {
+    return view.getFluidState(pos.relative(face)).is(FluidTags.WATER);
   }
 
   /**
@@ -329,11 +342,13 @@ public final class Snowscape {
   private static final class Ground extends WrapperBlockStateModel {
     private final Material.Baked snow;
     private final boolean covered;
+    private final Material.Baked soil;
 
-    Ground(BlockStateModel model, Material.Baked snow, boolean covered) {
+    Ground(BlockStateModel model, Material.Baked snow, boolean covered, Material.Baked soil) {
       super(model);
       this.snow = snow;
       this.covered = covered;
+      this.soil = soil;
     }
 
     private static BlockStateModel snowy(BlockAndTintGetter level, BlockPos pos, BlockState state) {
@@ -362,7 +377,7 @@ public final class Snowscape {
       cover(snowy, emitter, level, pos, state.setValue(SNOWY, true), random, cull);
     }
 
-    /** Draws the snowy variant with this ground's cover of snow on top. */
+    /** Draws the snowy variant with this ground's cover of snow on top and bare soil against water. */
     void cover(
         BlockStateModel snowy,
         QuadEmitter emitter,
@@ -379,6 +394,9 @@ public final class Snowscape {
               q.materialBake(snow, MutableQuadView.BAKE_LOCK_UV | turn);
               q.tintIndex(-1);
               q.color(color, color, color, color);
+            } else if (soil != null && q.lightFace() != Direction.DOWN && wet(level, pos, q.lightFace())) {
+              q.materialBake(soil, MutableQuadView.BAKE_LOCK_UV);
+              q.tintIndex(-1);
             }
             return true;
           });
@@ -412,6 +430,8 @@ public final class Snowscape {
         Predicate<Direction> cull) {
       var ground = grounds.get(state.getBlock());
       if (ground == null || !overworld()) super.emitQuads(emitter, level, pos, state, random, cull);
+      else if (level != null && submerged(level, pos))
+        ground.emitQuads(emitter, level, pos, state.setValue(SNOWY, false), random, cull);
       else ground.cover(wrapped, emitter, level, pos, state, random, cull);
     }
 
@@ -419,6 +439,34 @@ public final class Snowscape {
     public Object createGeometryKey(
         BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource random) {
       return null; // The cover is turned by position.
+    }
+  }
+
+  /** A snow layer. Some mods draw one under plants near snow, seagrass included; water has none. */
+  private static final class Layer extends WrapperBlockStateModel {
+    Layer(BlockStateModel model) {
+      super(model);
+    }
+
+    private static boolean sunk(BlockAndTintGetter level, BlockPos pos) {
+      return level != null && level.getFluidState(pos).is(FluidTags.WATER);
+    }
+
+    @Override
+    public void emitQuads(
+        QuadEmitter emitter,
+        BlockAndTintGetter level,
+        BlockPos pos,
+        BlockState state,
+        RandomSource random,
+        Predicate<Direction> cull) {
+      if (!sunk(level, pos)) super.emitQuads(emitter, level, pos, state, random, cull);
+    }
+
+    @Override
+    public Object createGeometryKey(
+        BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource random) {
+      return sunk(level, pos) ? null : super.createGeometryKey(level, pos, state, random);
     }
   }
 }
