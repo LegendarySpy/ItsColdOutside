@@ -203,6 +203,7 @@ public final class Winter implements ModInitializer {
 
   public void onInitialize() {
     Settings.initialize();
+    Ice.register();
     Embers.register();
     PayloadTypeRegistry.clientboundPlay().register(Forecast.TYPE, Forecast.CODEC);
     PayloadTypeRegistry.clientboundPlay().register(ShowVisuals.TYPE, ShowVisuals.CODEC);

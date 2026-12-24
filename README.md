@@ -10,7 +10,7 @@ Fabric mod for Minecraft Java 26.4. Needs Fabric API and has to be on both the s
 
 - The ground is snowy everywhere unless it's under a roof, near a light source, or in a hot biome. Leaves turn white and plants look frozen. This works with any resource pack and with modded plants.
 - Snow piles up while it snows, up to three layers. It buries grass and slowly settles back down once the weather clears. Walking a path wears it down.
-- Still ponds and lakes freeze from the edges. Rivers and oceans stay open.
+- Still ponds and lakes freeze from the edges. Streams, rivers, oceans, wells and water next to crops stay open.
 - Blizzards give you a warning before they hit. Once they do, it's hard to see, the wind pushes on you, and you get cold out in the open. Stand under a roof or by a campfire to warm back up. The cold takes you down to three hearts but won't kill you.
 - Wind blows out exposed torches, campfires and candles. A wall or tree on the windward side keeps them lit. Burnt-out torches stay where they are until you relight them with flint and steel, a fire charge or another torch.
 - Crops out in the open grow slower when it snows and stop during blizzards.

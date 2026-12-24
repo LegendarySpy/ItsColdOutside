@@ -112,29 +112,8 @@ public final class Deposits {
     return state.canBeReplaced() && state.getFluidState().isEmpty() && !state.hasBlockEntity();
   }
 
-  /**
-   * Ice creeps out from the shores of still inland water while it snows, up to two blocks from land.
-   * Rivers and oceans stay open, and light melts it the vanilla way.
-   */
-  static boolean shoreIce(ServerLevel l, BlockPos water) {
-    var fluid = l.getFluidState(water);
-    if (!fluid.is(FluidTags.WATER) || !fluid.isSource() || !l.getBlockState(water).is(Blocks.WATER))
-      return false;
-    var b = l.getBiome(water);
-    if (b.is(BiomeTags.IS_RIVER) || b.is(BiomeTags.IS_OCEAN) || Climate.hot(b)) return true;
-    if (Addons.warmth(l, water) > .5f) return true;
-    if (l.getBrightness(LightLayer.BLOCK, water.above()) > 11 || l.getRandom().nextInt(4) != 0)
-      return true;
-    for (int dx = -2; dx <= 2; dx++)
-      for (int dz = -2; dz <= 2; dz++) {
-        var near = l.getBlockState(water.offset(dx, 0, dz));
-        if (near.getFluidState().isEmpty() && !near.is(BlockTags.ICE) && near.isSolid()) {
-          if (edits < Settings.edits && l.setBlockAndUpdate(water, Blocks.ICE.defaultBlockState()))
-            edits++;
-          return true;
-        }
-      }
-    return true;
+  static void place(ServerLevel l, BlockPos p, BlockState state) {
+    if (edits < Settings.edits && l.setBlockAndUpdate(p, state)) edits++;
   }
 
   static int drift(ServerLevel l, BlockPos p, int cap, double angle) {
@@ -151,13 +130,15 @@ public final class Deposits {
   }
 
   public static void sample(ServerLevel l, BlockPos pos) {
+    // Ahead of the limits below, which can starve chunks on a busy server.
+    Ice.thawOnce(l, pos);
     if (samples >= Settings.samples || edits >= Settings.edits) return;
     samples++;
     // Vanilla's accumulation rule only switches this off; the depths below are this mod's own.
     if (l.getGameRules().get(GameRules.MAX_SNOW_ACCUMULATION_HEIGHT) <= 0) return;
     var p = surface(l, pos, l.getRandom().nextBoolean());
     var state = l.getBlockState(p);
-    if (state.isAir() && l.getWeatherData().isRaining() && shoreIce(l, p.below())) return;
+    if (state.isAir() && Ice.tend(l, p.below())) return;
     if (!state.isAir() && !state.is(Blocks.SNOW) && !buries(state)) return;
     int n = state.is(Blocks.SNOW) ? state.getValue(LAYERS) : 0;
     if (n > 0 && !owns(l.getChunkAt(p), p, n)) return;

@@ -34,6 +34,11 @@ public class Preview implements FabricClientGameTest {
       perf(c);
       return;
     }
+    if (System.getenv("COLD_STREAMS") != null) {
+      failures.addAll(Streams.run(c));
+      if (!failures.isEmpty()) throw new AssertionError(String.join(", ", failures));
+      return;
+    }
     if (System.getenv("COLD_SKY") != null) {
       try (var world = c.worldBuilder().create()) {
         world.getConnection().waitForChunksDownload();
@@ -162,7 +167,7 @@ public class Preview implements FabricClientGameTest {
                   for (int x = 40; x <= 46; x++)
                     for (int z = 45; z <= 51; z++) {
                       Deposits.reset();
-                      Deposits.shoreIce(l, new BlockPos(x, 119, z));
+                      Ice.tend(l, new BlockPos(x, 119, z));
                     }
                 return new boolean[] {
                   l.getBlockState(new BlockPos(40, 119, 48)).is(Blocks.ICE),
